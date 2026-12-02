@@ -23,6 +23,7 @@ const send = async (text) => {
 const load = () => { try { const s = JSON.parse(readFileSync(stateFile, 'utf8')); if (s && typeof s === 'object') return s; } catch {
   try { return { state: readFileSync(stateFile, 'utf8').trim() === 'down' ? 'down' : 'up' }; } catch {} } return {}; };
 async function once() {
+  log(`config url=${url} timeoutMs=${T.timeout} failsDown=${T.failsDown} slowMs=${T.slowMs} slowsAlert=${T.slowsAlert} remindMin=${T.remindMs / 60000} heartbeatUtcHour=${E.WATCH_HEARTBEAT_UTC_HOUR ?? 'off'} alertPrefix=${prefix ? 'set' : 'none'}`);
   const s = { state: 'up', fails: 0, slows: 0, lastDownAlert: 0, lastSlowAlert: 0, ...load() };
   const t0 = Date.now(); let ok = false, status = 0, err = '';
   try { const r = await fetch(url, { signal: AbortSignal.timeout(T.timeout) }); status = r.status; ok = r.ok; await r.arrayBuffer(); } catch (e) { err = e.name === 'TimeoutError' ? 'timeout' : e.message; }
