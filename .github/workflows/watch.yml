@@ -1,7 +1,7 @@
 name: watch
 on:
   schedule:
-    - cron: '*/5 * * * *' # Runs every 5 minutes
+    - cron: '3-59/5 * * * *' # Every 5 minutes, offset from top-of-hour congestion
   workflow_dispatch:
 permissions:
   contents: read
