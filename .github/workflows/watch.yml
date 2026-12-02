@@ -1,8 +1,24 @@
 name: watch
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '*/5 * * * *' # Runs every 5 minutes
   workflow_dispatch:
+    inputs:
+      test_down:
+        description: 'TEST: check a dead URL once, sends a labeled DOWN alert'
+        required: false
+        type: boolean
+        default: false
+      test_recover:
+        description: 'TEST: check the real URL, closes a test DOWN/SLOW with RECOVERED/SLOW OVER'
+        required: false
+        type: boolean
+        default: false
+      test_slow:
+        description: 'TEST: 1 ms slow limit, sends a labeled SLOW alert'
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -12,6 +28,10 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    env:
+      TEST_MODE: ${{ inputs.test_down || inputs.test_recover || inputs.test_slow }}
+      STATE_FILE: ${{ (inputs.test_down || inputs.test_recover || inputs.test_slow) && 'state-test.json' || 'state.json' }}
+      CACHE_PREFIX: ${{ (inputs.test_down || inputs.test_recover || inputs.test_slow) && 'state-test-' || 'state-prod-' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,20 +40,24 @@ jobs:
       - name: restore state
         uses: actions/cache/restore@v4
         with:
-          path: state.json
-          key: state-never-matches-${{ github.run_id }}
-          restore-keys: state-
+          path: ${{ env.STATE_FILE }}
+          key: ${{ env.CACHE_PREFIX }}never-matches-${{ github.run_id }}
+          restore-keys: ${{ env.CACHE_PREFIX }}
       - name: check
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          WATCH_URL: https://rmq-menu.onrender.com/health/db
-          WATCH_STATE_FILE: state.json
+          WATCH_URL: ${{ inputs.test_down && 'https://rmq-menu.onrender.com/definitely-not-here-404' || 'https://rmq-menu.onrender.com/health/db' }}
+          WATCH_STATE_FILE: ${{ env.STATE_FILE }}
+          WATCH_FAILS_BEFORE_DOWN: ${{ inputs.test_down && '1' || '2' }}
+          WATCH_SLOW_MS: ${{ inputs.test_slow && '1' || '3000' }}
+          WATCH_SLOWS_BEFORE_ALERT: ${{ inputs.test_slow && '1' || '3' }}
+          WATCH_ALERT_PREFIX: ${{ env.TEST_MODE == 'true' && '[TEST] ' || '' }}
           WATCH_HEARTBEAT_UTC_HOUR: '7'
         run: node watchdog.mjs
       - name: save state
         if: always()
         uses: actions/cache/save@v4
         with:
-          path: state.json
-          key: state-${{ github.run_id }}
+          path: ${{ env.STATE_FILE }}
+          key: ${{ env.CACHE_PREFIX }}${{ github.run_id }}
